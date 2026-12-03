@@ -215,6 +215,10 @@
   <!-- ID to use in the manifest for the CSS (if $css.filename is nonempty) -->
   <xsl:param name="css.id">epub-css</xsl:param>
 
+  <!-- Optional XML mapping of primary resource hrefs to fallback hrefs. The caller
+       validates and packages these files; paths are relative to the OPF. -->
+  <xsl:param name="image.fallbacks.uri" select="''"/>
+
   <!-- List "external assets" (assets not referenced in source, like fonts, CSS url()s)
        to be embedded here: place each asset on a separate line 
        Filenames should be relative paths from OPF directory to location of asset

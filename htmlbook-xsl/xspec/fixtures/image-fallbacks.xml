@@ -1,0 +1,4 @@
+<e:image-fallbacks xmlns:e="http://github.com/oreillymedia/epubrenderer">
+  <e:fallback image="assets/1.svg" fallback="assets/1.png"/>
+  <e:fallback image="assets/2.svg" fallback="assets/2.jpg"/>
+</e:image-fallbacks>

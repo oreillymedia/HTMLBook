@@ -266,6 +266,143 @@
     <xsl:param name="css.filename" select="$css.filename"/>
     <xsl:param name="generate.cover.html" select="$generate.cover.html"/>
     <xsl:param name="generate.root.chunk" select="$generate.root.chunk"/>
+    <!-- Generate the standard manifest first so fallback links can reuse
+         its resource IDs. -->
+    <xsl:variable name="base.manifest">
+      <xsl:call-template name="opf.manifest.base">
+        <xsl:with-param name="generate.ncx.toc" select="$generate.ncx.toc"/>
+        <xsl:with-param name="css.filename" select="$css.filename"/>
+        <xsl:with-param name="generate.cover.html" select="$generate.cover.html"/>
+        <xsl:with-param name="generate.root.chunk" select="$generate.root.chunk"/>
+      </xsl:call-template>
+    </xsl:variable>
+    <xsl:choose>
+      <xsl:when test="$image.fallbacks.uri != ''">
+        <xsl:variable name="mapping" select="document($image.fallbacks.uri)"/>
+        <xsl:variable name="pairs" select="$mapping/e:image-fallbacks/e:fallback"/>
+        <xsl:variable name="items" select="exsl:node-set($base.manifest)/opf:manifest/opf:item"/>
+        <xsl:call-template name="validate.image.fallbacks">
+          <xsl:with-param name="mapping" select="$mapping"/>
+          <xsl:with-param name="items" select="$items"/>
+        </xsl:call-template>
+        <xsl:for-each select="exsl:node-set($base.manifest)/opf:manifest">
+          <xsl:copy>
+            <xsl:copy-of select="@*"/>
+            <xsl:for-each select="node()">
+              <xsl:variable name="pair" select="$pairs[@image = current()/@href][1]"/>
+              <xsl:choose>
+                <xsl:when test="self::opf:item and $pair">
+                  <xsl:copy>
+                    <xsl:copy-of select="@*[name() != 'fallback']"/>
+                    <xsl:attribute name="fallback">
+                      <xsl:call-template name="image.fallback.id">
+                        <xsl:with-param name="pair" select="$pairs[@fallback = $pair/@fallback][1]"/>
+                        <xsl:with-param name="items" select="$items"/>
+                      </xsl:call-template>
+                    </xsl:attribute>
+                    <xsl:copy-of select="node()"/>
+                  </xsl:copy>
+                </xsl:when>
+                <xsl:otherwise><xsl:copy-of select="."/></xsl:otherwise>
+              </xsl:choose>
+            </xsl:for-each>
+            <xsl:for-each select="$pairs[not(@fallback = preceding-sibling::e:fallback/@fallback) and not(@fallback = $items/@href)]">
+              <xsl:variable name="fallback.extension">
+                <xsl:call-template name="get-extension-from-filename">
+                  <xsl:with-param name="filename" select="@fallback"/>
+                </xsl:call-template>
+              </xsl:variable>
+              <item href="{@fallback}">
+                <xsl:attribute name="media-type">
+                  <xsl:call-template name="get-mimetype-from-file-extension">
+                    <xsl:with-param name="file-extension" select="$fallback.extension"/>
+                  </xsl:call-template>
+                </xsl:attribute>
+                <xsl:attribute name="id">
+                  <xsl:call-template name="image.fallback.id">
+                    <xsl:with-param name="pair" select="."/>
+                    <xsl:with-param name="items" select="$items"/>
+                  </xsl:call-template>
+                </xsl:attribute>
+              </item>
+            </xsl:for-each>
+          </xsl:copy>
+        </xsl:for-each>
+      </xsl:when>
+      <xsl:otherwise><xsl:copy-of select="$base.manifest"/></xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <!-- Validation is structural. Only the caller can check the source files
+       before their paths are normalized and their contents are copied. -->
+  <xsl:template name="validate.image.fallbacks">
+    <xsl:param name="mapping"/>
+    <xsl:param name="items"/>
+    <xsl:if test="count($mapping/*) != 1 or not($mapping/e:image-fallbacks) or $mapping/e:image-fallbacks/*[not(self::e:fallback)]">
+      <xsl:message terminate="yes">ERROR: Invalid image fallback mapping: expected e:image-fallbacks containing e:fallback entries.</xsl:message>
+    </xsl:if>
+    <xsl:for-each select="$mapping/e:image-fallbacks/e:fallback">
+      <xsl:variable name="image" select="@image"/>
+      <xsl:variable name="primary.id" select="$items[@href = $image]/@id"/>
+      <xsl:variable name="fallback" select="@fallback"/>
+      <xsl:variable name="fallback.extension">
+        <xsl:call-template name="get-extension-from-filename">
+          <xsl:with-param name="filename" select="@fallback"/>
+        </xsl:call-template>
+      </xsl:variable>
+      <xsl:choose>
+        <xsl:when test="normalize-space(@image) = '' or normalize-space(@fallback) = '' or *">
+          <xsl:message terminate="yes">ERROR: Invalid image fallback mapping: each entry requires image and fallback hrefs and no child elements.</xsl:message>
+        </xsl:when>
+        <xsl:when test="@image = @fallback">
+          <xsl:message terminate="yes">ERROR: A resource cannot reference itself as a fallback: <xsl:value-of select="@image"/>.</xsl:message>
+        </xsl:when>
+        <xsl:when test="../e:fallback[@image = $image and @fallback != $fallback]">
+          <xsl:message terminate="yes">ERROR: Image fallback mapping has conflicting assignments for <xsl:value-of select="@image"/>.</xsl:message>
+        </xsl:when>
+        <xsl:when test="../e:fallback[@image = $fallback] or $items[@href = $fallback]/@fallback or $items[@fallback = $primary.id and not(@href = $mapping/e:image-fallbacks/e:fallback/@image)]">
+          <xsl:message terminate="yes">ERROR: Only direct resource fallback mappings are supported; chained or circular mappings are not allowed: <xsl:value-of select="@image"/>.</xsl:message>
+        </xsl:when>
+        <xsl:when test="count($items[@href = $image]) != 1">
+          <xsl:message terminate="yes">ERROR: Image fallback mapping requires exactly one primary manifest item for <xsl:value-of select="@image"/>.</xsl:message>
+        </xsl:when>
+        <xsl:when test="count($items[@href = $fallback]) &gt; 1">
+          <xsl:message terminate="yes">ERROR: Image fallback mapping requires a unique fallback manifest item for <xsl:value-of select="@fallback"/>.</xsl:message>
+        </xsl:when>
+        <xsl:when test="not($items[@href = $fallback]) and not($mimetypes-by-file-extension-mapping//e:mimetype[@file-extension = normalize-space(translate($fallback.extension, $uppercase, $lowercase))])">
+          <xsl:message terminate="yes">ERROR: Cannot determine the media type for fallback <xsl:value-of select="@fallback"/>. Add its extension to the MIME type mapping.</xsl:message>
+        </xsl:when>
+      </xsl:choose>
+    </xsl:for-each>
+  </xsl:template>
+
+  <!-- Reuse the existing manifest ID, or allocate a deterministic ID for a
+       fallback-only item. Mapping ordinals keep new IDs distinct from each
+       other; trailing dots avoid collisions with any existing manifest ID. -->
+  <xsl:template name="image.fallback.id">
+    <xsl:param name="pair"/>
+    <xsl:param name="items"/>
+    <xsl:param name="candidate" select="concat('epub.fallback.', count($pair/preceding-sibling::e:fallback) + 1)"/>
+    <xsl:choose>
+      <xsl:when test="$items[@href = $pair/@fallback]">
+        <xsl:value-of select="$items[@href = $pair/@fallback]/@id"/>
+      </xsl:when>
+      <xsl:when test="$items[@id = $candidate]">
+        <xsl:call-template name="image.fallback.id">
+          <xsl:with-param name="pair" select="$pair"/>
+          <xsl:with-param name="items" select="$items"/>
+          <xsl:with-param name="candidate" select="concat($candidate, '.')"/>
+        </xsl:call-template>
+      </xsl:when>
+      <xsl:otherwise><xsl:value-of select="$candidate"/></xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <xsl:template name="opf.manifest.base">
+    <xsl:param name="generate.ncx.toc" select="$generate.ncx.toc"/>
+    <xsl:param name="css.filename" select="$css.filename"/>
+    <xsl:param name="generate.cover.html" select="$generate.cover.html"/>
+    <xsl:param name="generate.root.chunk" select="$generate.root.chunk"/>
     <manifest>
       <!-- Add NCX TOC to EPUB manifest, if it will be included in the EPUB package -->
       <xsl:if test="$generate.ncx.toc = 1">

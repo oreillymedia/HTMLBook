@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<x:description xmlns:x="http://www.jenitennison.com/xslt/xspec"
+               xmlns="http://www.w3.org/1999/xhtml"
+               xmlns:h="http://www.w3.org/1999/xhtml"
+               xmlns:opf="http://www.idpf.org/2007/opf"
+               stylesheet="image-fallbacks-driver.xsl">
+
+  <x:param name="external.assets.list" select="''"/>
+  <!-- XSpec starts with no source document for context-dependent globals. -->
+  <x:param name="generate.cover.html" select="0"/>
+  <x:param name="generate.root.chunk" select="0"/>
+
+  <x:scenario label="SVG manifest items link to generated fallbacks of different media types">
+    <x:context select="/h:html">
+      <html><body><img src="assets/1.svg"/><img src="assets/2.svg"/></body></html>
+    </x:context>
+    <x:expect label="the first SVG has a PNG fallback with the correct href"
+              test="/opf:manifest/opf:item[@href = 'assets/1.svg']/@fallback = /opf:manifest/opf:item[@href = 'assets/1.png' and @media-type = 'image/png']/@id"/>
+    <x:expect label="the second SVG has a JPEG fallback with the correct media type"
+              test="/opf:manifest/opf:item[@href = 'assets/2.svg']/@fallback = /opf:manifest/opf:item[@href = 'assets/2.jpg' and @media-type = 'image/jpeg']/@id"/>
+    <x:expect label="SVG MIME types are preserved"
+              test="count(/opf:manifest/opf:item[@media-type = 'image/svg+xml']) = 2"/>
+    <x:expect label="all manifest IDs are unique"
+              test="count(/opf:manifest/opf:item) = count(distinct-values(/opf:manifest/opf:item/@id))"/>
+  </x:scenario>
+
+  <x:scenario label="Repeated references and directly referenced PNGs are deduplicated">
+    <x:context select="/h:html">
+      <html><body><img src="assets/1.svg"/><img src="assets/1.svg"/>
+        <img src="assets/1.png"/><img src="assets/2.svg"/></body></html>
+    </x:context>
+    <x:expect label="the first SVG and PNG each have one manifest item"
+              test="count(/opf:manifest/opf:item[@href = 'assets/1.svg']) = 1 and count(/opf:manifest/opf:item[@href = 'assets/1.png']) = 1"/>
+    <x:expect label="the SVG reuses the existing PNG item's ID"
+              test="/opf:manifest/opf:item[@href = 'assets/1.svg']/@fallback = /opf:manifest/opf:item[@href = 'assets/1.png']/@id"/>
+  </x:scenario>
+
+</x:description>
