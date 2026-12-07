@@ -266,6 +266,8 @@
     <xsl:param name="css.filename" select="$css.filename"/>
     <xsl:param name="generate.cover.html" select="$generate.cover.html"/>
     <xsl:param name="generate.root.chunk" select="$generate.root.chunk"/>
+    <!-- Capture standard entries so picture sources can reuse their actual hrefs and IDs. -->
+    <xsl:variable name="manifest">
     <manifest>
       <!-- Add NCX TOC to EPUB manifest, if it will be included in the EPUB package -->
       <xsl:if test="$generate.ncx.toc = 1">
@@ -324,12 +326,33 @@
 	</item>
       </xsl:if>
       <!-- Add images to manifest -->
-      <xsl:call-template name="manifest-images"/>
+      <xsl:call-template name="manifest-images">
+        <!-- Add sources after all standard items so their actual IDs can be reused. -->
+        <xsl:with-param name="picture-sources" select="/.."/>
+      </xsl:call-template>
       <!-- Add any audio-video assets to manifest -->
       <xsl:call-template name="manifest-audio-video-assets"/>
       <!-- Add HTML documents to manifest -->
       <xsl:call-template name="manifest-html"/>
     </manifest>
+    </xsl:variable>
+    <xsl:variable name="sources" select="key('nodes-by-name', 'source')[parent::h:picture]"/>
+    <xsl:choose>
+      <xsl:when test="$sources">
+        <xsl:for-each select="exsl:node-set($manifest)/opf:manifest">
+          <xsl:copy>
+            <!-- Prefer an img's emitted entry (including cover properties) over
+                 an external-asset entry for the same resource. -->
+            <xsl:copy-of select="@*|node()[not(self::opf:item[starts-with(@id, 'epub.embedded.asset.') and @href = following-sibling::opf:item/@href])]"/>
+            <xsl:call-template name="manifest-picture-sources">
+              <xsl:with-param name="sources" select="$sources"/>
+              <xsl:with-param name="items" select="opf:item"/>
+            </xsl:call-template>
+          </xsl:copy>
+        </xsl:for-each>
+      </xsl:when>
+      <xsl:otherwise><xsl:copy-of select="$manifest"/></xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
 
   <xsl:template name="opf.metadata">
@@ -632,6 +655,8 @@
 
   <xsl:template name="manifest-images">
     <xsl:param name="img-nodes" select="key('nodes-by-name', 'img')"/>
+    <xsl:param name="picture-sources" select="$img-nodes/parent::h:picture/h:source"/>
+    <xsl:variable name="images">
     <xsl:for-each select="$img-nodes">
       <!-- Generate an <item> for this img only if it is the first image with this @src attribute -->
       <xsl:if test="not(@src = (preceding::h:img/@src|ancestor::h:img/@src))">
@@ -670,6 +695,63 @@
 	</item>
       </xsl:if>
     </xsl:for-each>
+    </xsl:variable>
+    <xsl:copy-of select="$images"/>
+    <xsl:if test="$picture-sources">
+      <xsl:call-template name="manifest-picture-sources">
+        <xsl:with-param name="sources" select="$picture-sources"/>
+        <xsl:with-param name="items" select="exsl:node-set($images)/opf:item"/>
+      </xsl:call-template>
+    </xsl:if>
+  </xsl:template>
+
+  <!-- Picture sources currently support one URL, without srcset candidates or descriptors. -->
+  <xsl:template name="manifest-picture-sources">
+    <xsl:param name="sources"/>
+    <xsl:param name="items"/>
+    <xsl:for-each select="$sources">
+      <xsl:variable name="filename" select="normalize-space(@srcset)"/>
+      <xsl:if test="$filename = '' or contains($filename, ' ') or contains($filename, ',') or contains(substring-before(concat($filename, '/'), '/'), ':') or starts-with($filename, '//') or contains($filename, '?') or contains($filename, '#')">
+        <xsl:message terminate="yes">Unsupported picture source srcset '<xsl:value-of select="@srcset"/>': use one local image URL without a query, fragment, candidates, or descriptors.</xsl:message>
+      </xsl:if>
+      <xsl:if test="not($items[@href = $filename]) and not(preceding::h:source[parent::h:picture][normalize-space(@srcset) = $filename])">
+        <xsl:variable name="file-extension">
+          <xsl:call-template name="get-extension-from-filename">
+            <xsl:with-param name="filename" select="$filename"/>
+          </xsl:call-template>
+        </xsl:variable>
+        <xsl:variable name="file-mimetype">
+          <xsl:call-template name="get-mimetype-from-file-extension">
+            <xsl:with-param name="file-extension" select="$file-extension"/>
+          </xsl:call-template>
+        </xsl:variable>
+        <xsl:if test="not(starts-with($file-mimetype, 'image/'))">
+          <xsl:message terminate="yes">Unknown image media type for picture source '<xsl:value-of select="$filename"/>'. Update the file-extension MIME mapping.</xsl:message>
+        </xsl:if>
+        <item href="{$filename}" media-type="{$file-mimetype}">
+          <xsl:attribute name="id">
+            <xsl:call-template name="picture.source.id">
+              <xsl:with-param name="candidate" select="concat('epub.picture.source.', position())"/>
+              <xsl:with-param name="items" select="$items"/>
+            </xsl:call-template>
+          </xsl:attribute>
+        </item>
+      </xsl:if>
+    </xsl:for-each>
+  </xsl:template>
+
+  <xsl:template name="picture.source.id">
+    <xsl:param name="candidate"/>
+    <xsl:param name="items"/>
+    <xsl:choose>
+      <xsl:when test="$items[@id = $candidate]">
+        <xsl:call-template name="picture.source.id">
+          <xsl:with-param name="candidate" select="concat($candidate, '.')"/>
+          <xsl:with-param name="items" select="$items"/>
+        </xsl:call-template>
+      </xsl:when>
+      <xsl:otherwise><xsl:value-of select="$candidate"/></xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
 
   <xsl:template name="manifest-html">

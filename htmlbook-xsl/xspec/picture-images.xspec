@@ -1,0 +1,87 @@
+<x:description xmlns:x="http://www.jenitennison.com/xslt/xspec"
+               xmlns="http://www.w3.org/1999/xhtml"
+               xmlns:h="http://www.w3.org/1999/xhtml"
+               xmlns:opf="http://www.idpf.org/2007/opf"
+               stylesheet="picture-images-driver.xsl">
+  <x:param name="generate.cover.html" select="0"/>
+  <x:param name="generate.root.chunk" select="0"/>
+  <x:param name="external.assets.list" select="'assets/shared.svg'"/>
+
+  <x:scenario label="Picture alternatives are ordinary image manifest resources">
+    <x:context><html><head/><body><picture><source srcset="assets/one.svg" type="image/svg+xml"/><source srcset="other/two.jpg" type="image/jpeg"/><img src="assets/one.png" alt="1"/></picture></body></html></x:context>
+    <x:expect label="SVG source is manifested" test="count(opf:manifest/opf:item[@href='assets/one.svg'][@media-type='image/svg+xml']) = 1"/>
+    <x:expect label="Other source formats and directories are supported" test="count(opf:manifest/opf:item[@href='other/two.jpg'][@media-type='image/jpeg']) = 1"/>
+    <x:expect label="PNG img is manifested" test="count(opf:manifest/opf:item[@href='assets/one.png'][@media-type='image/png']) = 1"/>
+    <x:expect label="No OPF fallback relationship is needed" test="empty(opf:manifest/opf:item/@fallback)"/>
+  </x:scenario>
+
+  <x:scenario label="Repeated picture sources and images are deduplicated">
+    <x:context><html><head/><body><picture><source srcset="assets/1.svg"/><img src="assets/1.png"/></picture><picture><source srcset="assets/1.svg"/><img src="assets/1.png"/></picture></body></html></x:context>
+    <x:expect label="One entry for each alternative" test="count(opf:manifest/opf:item[@href=('assets/1.svg','assets/1.png')]) = 2"/>
+    <x:expect label="All manifest IDs are unique" test="count(distinct-values(opf:manifest/opf:item/@id)) = count(opf:manifest/opf:item)"/>
+  </x:scenario>
+
+  <x:scenario label="An img after a source keeps its existing manifest identity">
+    <x:context><html><head/><body><picture><source srcset="shared.svg"/><img src="fallback.png"/></picture><img src="shared.svg" data-test-opf-id="custom-image"/></body></html></x:context>
+    <x:expect label="The img entry is reused" test="count(opf:manifest/opf:item[@href='shared.svg']) = 1 and opf:manifest/opf:item[@href='shared.svg']/@id = 'custom-image'"/>
+  </x:scenario>
+
+  <x:scenario label="An img before a source keeps its existing manifest identity">
+    <x:context><html><head/><body><img src="shared.svg" data-test-opf-id="custom-image"/><picture><source srcset="shared.svg"/><img src="fallback.png"/></picture></body></html></x:context>
+    <x:expect label="The img entry is reused" test="count(opf:manifest/opf:item[@href='shared.svg']) = 1 and opf:manifest/opf:item[@href='shared.svg']/@id = 'custom-image'"/>
+  </x:scenario>
+
+  <x:scenario label="Cover identity and properties survive source reuse">
+    <x:context><html><head/><body><picture><source srcset="cover.png"/><img src="fallback.png"/></picture><figure data-type="cover"><img src="cover.png"/></figure></body></html></x:context>
+    <x:expect label="The cover entry is reused" test="count(opf:manifest/opf:item[@href='cover.png']) = 1 and opf:manifest/opf:item[@href='cover.png'][@id='cover-image'][@properties='cover-image']"/>
+  </x:scenario>
+
+  <x:scenario label="An external asset already supplies a picture source">
+    <x:context><html><head/><body><picture><source srcset="assets/shared.svg"/><img src="fallback.png"/></picture></body></html></x:context>
+    <x:expect label="The external item is reused" test="count(opf:manifest/opf:item[@href='assets/shared.svg']) = 1 and opf:manifest/opf:item[@href='assets/shared.svg']/@id = 'epub.embedded.asset.1'"/>
+  </x:scenario>
+
+  <x:scenario label="An external source also used by the cover keeps the cover entry">
+    <x:context><html><head/><body><picture><source srcset="assets/shared.svg"/><img src="fallback.png"/></picture><figure data-type="cover"><img src="assets/shared.svg"/></figure></body></html></x:context>
+    <x:expect label="There is only one shared resource and it retains cover properties" test="count(opf:manifest/opf:item[@href='assets/shared.svg'])=1 and opf:manifest/opf:item[@href='assets/shared.svg'][@id='cover-image'][@properties='cover-image']"/>
+  </x:scenario>
+
+  <x:scenario label="Source IDs avoid collisions with customized existing IDs">
+    <x:context><html><head/><body><img src="unrelated.png" data-test-opf-id="epub.picture.source.1"/><picture><source srcset="new.svg"/><img src="fallback.png"/></picture><picture><source srcset="other.svg"/><img src="fallback.png"/></picture></body></html></x:context>
+    <x:expect label="The source entries exist" test="count(opf:manifest/opf:item[@href=('new.svg','other.svg')]) = 2"/>
+    <x:expect label="Existing ID stays intact and every ID is unique" test="opf:manifest/opf:item[@href='unrelated.png']/@id='epub.picture.source.1' and count(distinct-values(opf:manifest/opf:item/@id))=count(opf:manifest/opf:item)"/>
+  </x:scenario>
+
+  <x:scenario label="Single URLs allow surrounding whitespace and encoded spaces">
+    <x:context><html><head/><body><picture><source srcset="  assets/a%20b.svg  "/><img src="fallback.png"/></picture></body></html></x:context>
+    <x:expect label="Manifest uses the normalized single URL" test="count(opf:manifest/opf:item[@href='assets/a%20b.svg'][@media-type='image/svg+xml'])=1"/>
+  </x:scenario>
+
+  <x:scenario label="A colon after a local directory is not a URL scheme">
+    <x:context><html><head/><body><picture><source srcset="assets/figure:detail.svg"/><img src="fallback.png"/></picture></body></html></x:context>
+    <x:expect label="The local filename is supported" test="count(opf:manifest/opf:item[@href='assets/figure:detail.svg'][@media-type='image/svg+xml'])=1"/>
+  </x:scenario>
+
+  <x:scenario label="Manifest per-call parameters retain their behavior">
+    <x:context><html data-test-parameters="yes"><head/><body><picture><source srcset="1.svg"/><img src="1.png"/></picture></body></html></x:context>
+    <x:expect label="NCX is disabled and custom CSS is used" test="empty(opf:manifest/opf:item[@media-type='application/x-dtbncx+xml']) and opf:manifest/opf:item[@href='custom.css']"/>
+    <x:expect label="Cover and root HTML are still included" test="opf:manifest/opf:item[@href='cover.html'] and opf:manifest/opf:item[@href='index.html']"/>
+  </x:scenario>
+
+  <x:scenario label="Customized manifests can call manifest-images directly">
+    <x:context><html data-test-images="yes"><head/><body><picture><source srcset="callouts/1.svg"/><img src="callouts/1.png" data-test-opf-id="custom-image"/></picture></body></html></x:context>
+    <x:expect label="Both image resources are returned" test="count(opf:item)=2 and opf:item[@href='callouts/1.svg'][@media-type='image/svg+xml'] and opf:item[@href='callouts/1.png'][@id='custom-image']"/>
+  </x:scenario>
+
+  <x:scenario label="Callers can supply image nodes without a context node">
+    <x:call template="manifest-images">
+      <x:param name="img-nodes"><img src="callouts/1.svg"/><img src="callouts/2.png"/></x:param>
+    </x:call>
+    <x:expect label="Explicit image nodes do not require a context for defaults" test="count(opf:item)=2 and opf:item[@href='callouts/1.svg'] and opf:item[@href='callouts/2.png']"/>
+  </x:scenario>
+
+  <x:scenario label="Legacy images do not gain picture resources or fallbacks">
+    <x:context><html><head/><body><img src="callouts/1.svg"/><img src="callouts/2.png"/><img src="figure.jpg"/></body></html></x:context>
+    <x:expect label="Only the existing three images are emitted" test="count(opf:manifest/opf:item[@href=('callouts/1.svg','callouts/2.png','figure.jpg')])=3 and empty(opf:manifest/opf:item/@fallback) and empty(opf:manifest/opf:item[starts-with(@id,'epub.picture.source.')])"/>
+  </x:scenario>
+</x:description>

@@ -630,6 +630,7 @@
       <xs:element ref="em"/>
       <xs:element ref="i"/>
       <xs:element ref="img"/>
+      <xs:element ref="picture"/>
       <xs:element ref="ins"/>
       <xs:element ref="kbd"/> 
       <xs:element ref="mark"/>  
@@ -758,6 +759,7 @@
         <xs:element ref="em"/>
         <xs:element ref="i"/>
         <xs:element ref="img"/>
+        <xs:element ref="picture"/>
         <xs:element ref="input"/>
         <xs:element ref="ins"/>
         <xs:element ref="kbd"/>
@@ -955,6 +957,7 @@
         <xs:element ref="em"/>
         <xs:element ref="i"/>
         <xs:element ref="img"/>
+        <xs:element ref="picture"/>
         <xs:element ref="input"/>
         <xs:element ref="ins"/>
         <xs:element ref="kbd"/>
@@ -1011,6 +1014,7 @@
         <xs:element ref="em"/>
         <xs:element ref="i"/>
         <xs:element ref="img"/>
+        <xs:element ref="picture"/>
         <xs:element ref="input"/>
         <xs:element ref="ins"/>
         <xs:element ref="label"/>
@@ -1061,6 +1065,27 @@
   </xs:complexType>
 </xs:element>
   
+<!-- Picture sources use srcset; audio/video keep the global source declaration. -->
+<xs:element name="picture">
+  <xs:complexType>
+    <xs:sequence>
+      <xs:element name="source" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:complexContent>
+            <xs:extension base="empty_elem_global_attrs">
+              <xs:attribute name="srcset" type="xs:string" use="required"/>
+              <xs:attribute name="type" type="xs:string"/>
+              <xs:attribute name="media" type="xs:string"/>
+            </xs:extension>
+          </xs:complexContent>
+        </xs:complexType>
+      </xs:element>
+      <xs:element ref="img"/>
+    </xs:sequence>
+    <xs:attributeGroup ref="globals"/>
+  </xs:complexType>
+</xs:element>
+
 <xs:element name="progress">
   <!-- progress elements can have any inline children, excluding another "progress" element -->
   <xs:complexType mixed="true">
@@ -1083,6 +1108,7 @@
       <xs:element ref="em"/>
       <xs:element ref="i"/>
       <xs:element ref="img"/>
+      <xs:element ref="picture"/>
       <xs:element ref="input"/>
       <xs:element ref="ins"/>
       <xs:element ref="label"/>
@@ -1235,6 +1261,7 @@
       <xs:element ref="em"/>
       <xs:element ref="i"/>
       <xs:element ref="img"/>
+      <xs:element ref="picture"/>
       <xs:element ref="input"/>
       <xs:element ref="ins"/>
       <xs:element ref="label"/>
@@ -1937,6 +1964,7 @@
   <xs:choice>
     <xs:group ref="blockelements"/>
     <xs:element ref="img"/>
+    <xs:element ref="picture"/>
   </xs:choice>
 </xs:group>
   
@@ -1982,6 +2010,7 @@
     <xs:element ref="i"/>
     <xs:element ref="input"/>
     <xs:element ref="img"/>
+    <xs:element ref="picture"/>
     <xs:element ref="ins"/>
     <xs:element ref="kbd"/>
     <xs:element ref="keygen"/>  

@@ -1,0 +1,15 @@
+<x:description xmlns:x="http://www.jenitennison.com/xslt/xspec"
+               xmlns="http://www.w3.org/1999/xhtml"
+               xmlns:h="http://www.w3.org/1999/xhtml"
+               stylesheet="../htmlbook.xsl">
+  <x:param name="autogenerate-toc" select="0"/>
+  <x:param name="autogenerate-index" select="0"/>
+  <x:scenario label="General HTMLBook output preserves authored picture content and spacing">
+    <x:context><pre data-type="programlisting">before<a id="marker" href="#description"><picture class="callout"><source srcset="callouts/1.svg" type="image/svg+xml" media="screen"/><img id="image" src="callouts/1.png" alt="1" class="number" style="width: 1em" width="12" height="12" role="img"/></picture></a>after</pre></x:context>
+    <x:expect><pre data-type="programlisting">before<a id="marker" href="#description"><picture class="callout"><source srcset="callouts/1.svg" type="image/svg+xml" media="screen"/><img id="image" src="callouts/1.png" alt="1" class="number" style="width: 1em" width="12" height="12" role="img"/></picture></a>after</pre></x:expect>
+  </x:scenario>
+  <x:scenario label="Standalone SVG and PNG input remains standalone for PDF-oriented output">
+    <x:context><p><img src="callouts/1.svg" alt="1"/><img src="callouts/2.png" alt="2"/><img src="figure.jpg" alt="Figure"/></p></x:context>
+    <x:expect><p><img src="callouts/1.svg" alt="1"/><img src="callouts/2.png" alt="2"/><img src="figure.jpg" alt="Figure"/></p></x:expect>
+  </x:scenario>
+</x:description>
